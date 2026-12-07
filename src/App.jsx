@@ -4051,37 +4051,20 @@ function App() {
   const handleBuildCombinedTree = useCallback((items) => {
     // Open the window now, while still inside the click, so popup blockers allow it
     const treeWindow = window.open('', MULTI_ITEM_TREE_WINDOW_NAME);
-    (async () => {
-      try {
-        // Build tree for each item before storing
-        const treesPromises = items.map(async (item) => {
-          const tree = await buildCraftingTree(item.id, 1, new Set(), 0, excludeCrystals);
-          return {
-            itemId: item.id,
-            name: item.name,
-            tree: tree,
-          };
-        });
-        const treesArray = await Promise.all(treesPromises);
-        multiItemState.buildTree(treesArray);
-        setIsMultiItemListModalOpen(false);
-        const params = new URLSearchParams();
-        if (selectedServerOption) params.set('server', String(selectedServerOption));
-        if (selectedWorld?.section) params.set('dc', selectedWorld.section);
-        const url = `${window.location.origin}${getInternalUrl(MULTI_ITEM_TREE_PATH)}?${params}`;
-        if (treeWindow && !treeWindow.closed) {
-          treeWindow.location.href = url;
-          treeWindow.focus();
-        } else {
-          window.open(url, MULTI_ITEM_TREE_WINDOW_NAME);
-        }
-      } catch (err) {
-        console.error('Failed to build combined tree:', err);
-        treeWindow?.close();
-        addToast('建立多物品組合樹失敗', 'error');
-      }
-    })();
-  }, [multiItemState, excludeCrystals, selectedServerOption, selectedWorld, addToast]);
+    setIsMultiItemListModalOpen(false);
+    const params = new URLSearchParams();
+    params.set('items', items.map(item => item.id).join(','));
+    params.set('crystals', excludeCrystals ? '1' : '0');
+    if (selectedServerOption) params.set('server', String(selectedServerOption));
+    if (selectedWorld?.section) params.set('dc', selectedWorld.section);
+    const url = `${window.location.origin}${getInternalUrl(MULTI_ITEM_TREE_PATH)}?${params}`;
+    if (treeWindow && !treeWindow.closed) {
+      treeWindow.location.href = url;
+      treeWindow.focus();
+    } else {
+      window.open(url, MULTI_ITEM_TREE_WINDOW_NAME);
+    }
+  }, [excludeCrystals, selectedServerOption, selectedWorld]);
 
   // Item clicks inside the tree window show the item here
   useEffect(() => {

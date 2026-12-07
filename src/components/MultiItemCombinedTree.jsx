@@ -1119,6 +1119,7 @@ export default function MultiItemCombinedTree({
   excludeCrystals = true,
   onExcludeCrystalsChange,
   currentItemId,
+  serverSelector = null,
 }) {
   const [itemNames, setItemNames] = useState({});
   const [itemPrices, setItemPrices] = useState({});
@@ -1424,15 +1425,15 @@ export default function MultiItemCombinedTree({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-purple-500/30 flex-shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 p-4 flex-shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <h3 className="text-lg font-semibold text-ffxiv-gold flex items-center gap-2">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
               </svg>
               多物品組合樹
             </h3>
-            {selectedServerOption && (
+            {!standalone && selectedServerOption && (
               <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-purple-900/40 border border-purple-500/30 text-xs">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
@@ -1440,6 +1441,13 @@ export default function MultiItemCombinedTree({
                 <span className="text-purple-300">{serverDisplayName}</span>
               </div>
             )}
+          </div>
+          {standalone && serverSelector && (
+            <div className="order-3 w-full min-w-0 sm:order-2 sm:w-auto sm:flex-1 sm:px-2">
+              {serverSelector}
+            </div>
+          )}
+          <div className="ml-auto flex items-center gap-2 order-2 sm:order-3">
             <button
               type="button"
               onClick={handleExportMaterials}

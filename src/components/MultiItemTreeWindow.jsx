@@ -1,74 +1,99 @@
-// Standalone page for the multi-item combined tree, opened in its own browser tab so it isn't
-// limited by a modal's size and can't be closed by a stray click outside it.
+// Standalone, shareable page for a multi-item crafting tree.
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import MultiItemCombinedTree from './MultiItemCombinedTree';
-import { getValidatedCache } from '../utils/cacheStorage.js';
-import { MULTI_ITEM_STORAGE_KEY } from '../hooks/useMultiItemCombinedTree';
+import ServerSelector from './ServerSelector';
+import TopBar from './TopBar';
 import bundledServers from '../constants/universalisServers.json';
+import { buildCraftingTree } from '../services/recipeDatabase';
+import { getTwItemsByIds } from '../services/gameData';
 import { SELECT_ITEM_MESSAGE } from '../constants/multiItemTreeWindow.js';
 
 const SERVER_CACHE_KEY = 'universalis-servers-v1';
-
-function readBuiltTree() {
-  const data = getValidatedCache(MULTI_ITEM_STORAGE_KEY);
-  return data?.builtTree?.length > 0 ? data.builtTree : null;
-}
 
 function readServers() {
   try {
     const cached = JSON.parse(localStorage.getItem(SERVER_CACHE_KEY) || 'null');
     if (cached?.dataCenters && cached?.worlds) return cached;
-  } catch {
-    // fall through to bundled list
-  }
+  } catch { /* use bundled server list */ }
   return bundledServers;
 }
 
+function parseItemIds(value) {
+  return [...new Set((value || '').split(',').map(Number).filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 25);
+}
+
 export default function MultiItemTreeWindow() {
-  const [searchParams] = useSearchParams();
-  const [builtTree, setBuiltTree] = useState(readBuiltTree);
-  const [excludeCrystals] = useState(() => localStorage.getItem('craftingTreeExcludeCrystals') !== 'false');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [itemList, setItemList] = useState([]);
+  const [searchText, setSearchText] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [servers] = useState(readServers);
+  const [excludeCrystals] = useState(() => searchParams.get('crystals') !== '0');
+  const itemIds = searchParams.get('items') || '';
 
   useEffect(() => {
     document.title = '多物品組合樹｜FFXIV Market';
   }, []);
 
-  // Follow rebuilds from the main window. An edited-but-not-rebuilt list clears the stored tree;
-  // keep showing the last tree until a new one is built.
   useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key !== MULTI_ITEM_STORAGE_KEY) return;
-      const next = readBuiltTree();
-      if (next) setBuiltTree(next);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    let cancelled = false;
+    const ids = parseItemIds(itemIds);
+    setIsLoading(true);
+    setLoadError(false);
+    if (!ids.length) {
+      setItemList([]);
+      setIsLoading(false);
+      return () => { cancelled = true; };
+    }
+    (async () => {
+      try {
+        const names = await getTwItemsByIds(ids);
+        const trees = await Promise.all(ids.map(async id => ({
+          itemId: id,
+          name: names?.[id]?.tw || `物品 ${id}`,
+          tree: await buildCraftingTree(id, 1, new Set(), 0, excludeCrystals),
+        })));
+        if (!cancelled) setItemList(trees);
+      } catch (error) {
+        console.error('Failed to build shared multi-item tree:', error);
+        if (!cancelled) setLoadError(true);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [itemIds, excludeCrystals]);
 
   const { worlds, selectedWorld, selectedServerOption } = useMemo(() => {
-    const servers = readServers();
-    const worldsMap = {};
-    servers.worlds.forEach(w => { worldsMap[w.id] = w.name; });
-
+    const worldsMap = Object.fromEntries(servers.worlds.map(world => [world.id, world.name]));
     const serverParam = searchParams.get('server');
     const dcParam = searchParams.get('dc');
-    const tradChineseDCs = servers.dataCenters.filter(dc => dc.region && dc.region.startsWith('繁中服'));
-    const dc = servers.dataCenters.find(d => d.name === dcParam)
-      || tradChineseDCs.find(d => d.worlds?.length > 0)
-      || servers.dataCenters.find(d => d.worlds?.length > 0);
+    const serverId = /^\d+$/.test(serverParam || '') ? Number(serverParam) : null;
+    const dc = servers.dataCenters.find(entry => entry.name === dcParam)
+      || servers.dataCenters.find(entry => serverId && entry.worlds?.includes(serverId))
+      || servers.dataCenters.find(entry => entry.region?.startsWith('繁中服') && entry.worlds?.length)
+      || servers.dataCenters.find(entry => entry.worlds?.length);
     const option = serverParam
-      ? (/^\d+$/.test(serverParam) ? Number(serverParam) : serverParam)
+      ? (serverId ?? serverParam)
       : dc?.name;
-
     return {
       worlds: worldsMap,
       selectedWorld: dc ? { region: dc.region || '', section: dc.name, apiName: dc.name, world: dc.worlds[0], dcObj: dc } : null,
       selectedServerOption: option || null,
     };
-  }, [searchParams]);
+  }, [servers, searchParams]);
 
-  // Clicking an item shows it in the main window when it's still open; otherwise in a new tab
+  const handleServerChange = useCallback((option) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('server', String(option));
+    if (selectedWorld?.section) next.set('dc', selectedWorld.section);
+    setSearchParams(next, { replace: true });
+  }, [searchParams, selectedWorld, setSearchParams]);
+
+  // Clicking an item returns to the main window when it is still open.
   const handleItemSelect = useCallback((item) => {
     const opener = window.opener;
     if (opener && !opener.closed) {
@@ -76,30 +101,57 @@ export default function MultiItemTreeWindow() {
         opener.postMessage({ type: SELECT_ITEM_MESSAGE, itemId: item.id }, window.location.origin);
         opener.focus();
         return true;
-      } catch {
-        // opener navigated elsewhere; fall back to a new tab
-      }
+      } catch { /* opener is no longer available */ }
     }
-    return false;
-  }, []);
+    navigate(`/item/${item.id}`);
+    return true;
+  }, [navigate]);
 
-  if (!builtTree) {
-    return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-gray-400">
-        尚未建立多物品組合樹，請回到主視窗建立。
-      </div>
-    );
-  }
+  const handleSearch = useCallback((query) => {
+    const trimmed = query?.trim();
+    if (trimmed) navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+  }, [navigate]);
 
-  return (
+  const serverSelector = (
+    <ServerSelector
+      datacenters={servers.dataCenters}
+      worlds={worlds}
+      selectedWorld={selectedWorld}
+      onWorldChange={() => {}}
+      selectedServerOption={selectedServerOption}
+      onServerOptionChange={handleServerChange}
+    />
+  );
+
+  let pageContent;
+  if (isLoading) pageContent = <div className="min-h-[60vh] flex items-center justify-center text-gray-300">正在建立多物品組合樹…</div>;
+  else if (loadError) pageContent = <div className="min-h-[60vh] flex items-center justify-center text-red-300">組合樹載入失敗，請重新整理頁面。</div>;
+  else if (!itemList.length) pageContent = <div className="min-h-[60vh] flex items-center justify-center text-gray-400">網址缺少有效的物品 ID，請從多物品組合樹清單重新生成。</div>;
+  else pageContent = (
     <MultiItemCombinedTree
       standalone
-      itemList={builtTree}
+      itemList={itemList}
       selectedServerOption={selectedServerOption}
       selectedWorld={selectedWorld}
       worlds={worlds}
       onItemSelect={handleItemSelect}
       excludeCrystals={excludeCrystals}
+      serverSelector={serverSelector}
     />
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-900" style={{ paddingTop: 'var(--topbar-height, 56px)' }}>
+      <TopBar
+        onSearch={handleSearch}
+        searchText={searchText}
+        setSearchText={setSearchText}
+        showNavigationButtons
+        isServerDataLoaded
+        selectedDcName={selectedWorld?.section || ''}
+        onItemSelect={handleItemSelect}
+      />
+      {pageContent}
+    </div>
   );
 }

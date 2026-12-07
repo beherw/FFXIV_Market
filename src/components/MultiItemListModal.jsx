@@ -26,7 +26,7 @@ export default function MultiItemListModal({
   const [itemMetaById, setItemMetaById] = useState({});
   const itemMetaByIdRef = useRef({});
   const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const MAX_ITEMS = 15;
+  const MAX_ITEMS = 25;
   const ITEMS_PER_PAGE = 5;
 
   useEffect(() => {
