@@ -481,76 +481,72 @@ export default function SearchBar({ onSearch, isLoading, value, onChange, disabl
   return (
     <div className="w-full h-full">
       <div className="relative group h-full">
-        <div className="searchbar-controls h-full">
-          <div className="searchbar-field relative h-full">
-            <div className="absolute left-2.5 mid:left-3 top-1/2 transform -translate-y-1/2 text-gray-400 z-10">
-              <svg className="w-4 h-4 mid:w-5 mid:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-            <input
-              ref={inputRef}
-              type="text"
-              value={searchTerm}
-              onChange={handleInputChange}
-              onKeyDown={handleKeyDown}
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              onCompositionStart={() => setIsComposing(true)}
-              onCompositionEnd={() => setIsComposing(false)}
-              placeholder="多關鍵詞用空格分隔（例：豹 褲）"
-              className={`w-full h-full pl-9 mid:pl-10 ${
-                showOCRButton
-                  ? searchTerm.trim() && !isLoading && isFocused
-                    ? 'pr-32 mid:pr-40'
-                    : 'pr-20 mid:pr-24'
-                  : searchTerm.trim() && !isLoading && isFocused
-                    ? 'pr-28 mid:pr-36'
-                    : 'pr-3'
-              } bg-slate-900/80 border rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-1 transition-all text-xs mid:text-sm shadow-lg ${
-                isDisabled
-                  ? 'border-slate-700/30 cursor-not-allowed opacity-60'
-                  : 'border-purple-500/30 focus:border-ffxiv-gold focus:ring-ffxiv-gold/50'
-              }`}
-              disabled={isDisabled}
-            />
-            {/* Prompt to press Enter when there's input and focused */}
-            {searchTerm.trim() && !isLoading && !isDisabled && isFocused && (
-              <div
-                data-prompt-clickable
-                onMouseDown={(e) => {
-                  // Prevent blur when clicking on the prompt
-                  e.preventDefault();
-                }}
-                onClick={() => {
-                  if (searchTerm.trim()) {
-                    onSearchRef.current(searchTerm.trim());
-                  } else {
-                    onSearchRef.current('');
-                  }
-                }}
-                className={`searchbar-prompt absolute top-1/2 transform -translate-y-1/2 text-xs mid:text-sm flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity ${
-                  showOCRButton ? 'right-20 mid:right-28' : 'right-12 mid:right-16'
-                }`}
-              >
-                <span className="hidden mid:inline search-prompt-flow" data-text="按 Enter 搜索">按 Enter 搜索</span>
-                <span className="mid:hidden search-prompt-flow" data-text="Enter">Enter</span>
-                <svg className="w-3 h-3 mid:w-3.5 mid:h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </div>
-            )}
-          </div>
-          {/* OCR Button and Loading Indicator */}
-          {showOCRButton && (
-            <div className="searchbar-ocr-action absolute right-2.5 mid:right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2 z-10">
-              {isLoading && (
-                <div className="animate-spin rounded-full h-3.5 w-3.5 mid:h-4 mid:w-4 border-b-2 border-ffxiv-gold"></div>
-              )}
-              <OCRButton onTextRecognized={handleOCRTextRecognized} disabled={isDisabled} />
-            </div>
-          )}
+        <div className="absolute left-2.5 mid:left-3 top-1/2 transform -translate-y-1/2 text-gray-400 z-10">
+          <svg className="w-4 h-4 mid:w-5 mid:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
         </div>
+        <input
+          ref={inputRef}
+          type="text"
+          value={searchTerm}
+          onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          onCompositionStart={() => setIsComposing(true)}
+          onCompositionEnd={() => setIsComposing(false)}
+          placeholder="多關鍵詞用空格分隔（例：豹 褲）"
+          className={`w-full h-full pl-9 mid:pl-10 ${
+            showOCRButton
+              ? searchTerm.trim() && !isLoading && isFocused 
+                ? 'pr-32 mid:pr-40' 
+                : 'pr-20 mid:pr-24'
+              : searchTerm.trim() && !isLoading && isFocused
+                ? 'pr-28 mid:pr-36'
+                : 'pr-3'
+          } bg-slate-900/80 border rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-1 transition-all text-xs mid:text-sm shadow-lg ${
+            isDisabled 
+              ? 'border-slate-700/30 cursor-not-allowed opacity-60' 
+              : 'border-purple-500/30 focus:border-ffxiv-gold focus:ring-ffxiv-gold/50'
+          }`}
+          disabled={isDisabled}
+        />
+        {/* OCR Button and Loading Indicator */}
+        {showOCRButton && (
+          <div className="absolute right-2.5 mid:right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-2 z-10">
+            {isLoading && (
+              <div className="animate-spin rounded-full h-3.5 w-3.5 mid:h-4 mid:w-4 border-b-2 border-ffxiv-gold"></div>
+            )}
+            <OCRButton onTextRecognized={handleOCRTextRecognized} disabled={isDisabled} />
+          </div>
+        )}
+        {/* Prompt to press Enter when there's input and focused */}
+        {searchTerm.trim() && !isLoading && !isDisabled && isFocused && (
+          <div 
+            data-prompt-clickable
+            onMouseDown={(e) => {
+              // Prevent blur when clicking on the prompt
+              e.preventDefault();
+            }}
+            onClick={() => {
+              if (searchTerm.trim()) {
+                onSearchRef.current(searchTerm.trim());
+              } else {
+                onSearchRef.current('');
+              }
+            }}
+            className={`absolute top-1/2 transform -translate-y-1/2 text-xs mid:text-sm flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity ${
+              showOCRButton ? 'right-20 mid:right-28' : 'right-12 mid:right-16'
+            }`}
+          >
+            <span className="hidden mid:inline search-prompt-flow" data-text="按 Enter 搜索">按 Enter 搜索</span>
+            <span className="mid:hidden search-prompt-flow" data-text="Enter">Enter</span>
+            <svg className="w-3 h-3 mid:w-3.5 mid:h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        )}
         {/* Tooltip for disabled state */}
         {disabled && disabledTooltip && (
           <div className="absolute top-full left-1/2 transform -translate-x-1/2 mt-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50 border border-slate-700">

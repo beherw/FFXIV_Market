@@ -16,6 +16,7 @@ import { getTwItemUICategories, getUICategoriesByIds, getItemIdsByCategories } f
 import { getEquipmentByIds, getEquipmentByJobs, getEquipmentBySlotCategories, getEquipmentByJobsAndSlotCategories } from '../services/itemsDatabaseMsgpack';
 import { APP_VERSION } from '../constants/version';
 import { PAGINATION_CONFIG } from '../constants/pagination';
+import VersionFooter from './VersionFooter';
 
 export default function AdvancedSearch({
   addToast,
@@ -4810,6 +4811,8 @@ export default function AdvancedSearch({
           })()}
         </div>
         
+        {/* Version Footer */}
+        <VersionFooter />
       </div>
 
       {/* Tax Rates Modal */}

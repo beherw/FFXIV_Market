@@ -13,6 +13,7 @@ import { getEquipSlotCategories, getItemIdsByIlvl } from '../services/gameData';
 import { getEquipmentByIds } from '../services/itemsDatabaseMsgpack';
 import { APP_VERSION } from '../constants/version';
 import { generateItemUrl } from '../utils/urlSlug';
+import VersionFooter from './VersionFooter';
 // Lazy load large data files:
 // - ilvlsData (748KB) - loaded when user inputs ilvl
 // - equipmentData (6.2MB) - loaded when searching
@@ -987,6 +988,8 @@ export default function MSQPriceChecker({
 
         </div>
         
+        {/* Version Footer */}
+        <VersionFooter />
       </div>
 
       {/* Tax Rates Modal */}

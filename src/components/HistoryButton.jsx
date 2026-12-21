@@ -95,7 +95,7 @@ export default function HistoryButton({ onItemSelect, setSearchText }) {
   return (
     <div 
       ref={dropdownRef}
-      className="tb-history relative"
+      className="relative"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
@@ -105,7 +105,6 @@ export default function HistoryButton({ onItemSelect, setSearchText }) {
         onMouseDown={(e) => e.stopPropagation()}
         className={`tb-btn ${isOnHistoryPage ? 'is-active' : ''}`}
         title="歷史記錄"
-        aria-label="歷史記錄"
         aria-current={isOnHistoryPage ? 'page' : undefined}
       >
         <svg
@@ -129,7 +128,7 @@ export default function HistoryButton({ onItemSelect, setSearchText }) {
       {/* Dropdown Menu */}
       {isOpen && (
         <div 
-          className="tb-history-popup absolute top-full right-0 mt-2 w-64 mid:w-80 bg-slate-900/95 border border-purple-500/30 rounded-lg shadow-xl z-50 max-h-96 overflow-y-auto"
+          className="absolute top-full right-0 mt-2 w-64 mid:w-80 bg-slate-900/95 border border-purple-500/30 rounded-lg shadow-xl z-50 max-h-96 overflow-y-auto"
           onMouseEnter={() => {
             if (timeoutRef.current) {
               clearTimeout(timeoutRef.current);

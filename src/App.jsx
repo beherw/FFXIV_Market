@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo, Suspense, lazy } from 'react';
 import { flushSync, createPortal } from 'react-dom';
-import { useNavigate, useSearchParams, useParams, useLocation, Navigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, useParams, useLocation } from 'react-router-dom';
 import SearchBar from './components/SearchBar';
 import ServerSelector from './components/ServerSelector';
 import TaxRatesModal from './components/TaxRatesModal';
@@ -41,6 +41,7 @@ import { APP_VERSION } from './constants/version';
 import { generateItemSlug, generateItemUrl } from './utils/urlSlug';
 import { detectLanguage, getItemNameForUrl } from './utils/itemLanguage';
 import ItemSEO from './components/ItemSEO';
+import VersionFooter from './components/VersionFooter';
 import { getCosmicMissionRankLabel } from './utils/cosmicMission';
 import { fetchRelatedItemPrices } from './utils/relatedItemPrices';
 import { whenAppPreloadDone } from './utils/preloadAppData';
@@ -135,9 +136,6 @@ function App() {
   const [searchParams, setSearchParams] = useSearchParams();
   const params = useParams();
   const location = useLocation();
-  const isLegacySubmarineRoute = location.pathname === '/submarine';
-  const isOnWorkshopPage = location.pathname === '/company-craft';
-  const workshopTab = isOnWorkshopPage ? searchParams.get('tab') : null;
   
   // Check if on item info page
   const isOnItemInfoPage = location.pathname.match(/^\/item\/(\d+)/) !== null;
@@ -916,10 +914,11 @@ function App() {
     const isOnHistoryPage = location.pathname === '/history';
     const isOnCraftingInspirationPage = location.pathname === '/crafting-inspiration';
     const isOnMSQPriceCheckerPage = location.pathname === '/msq-price-checker';
+    const isOnCompanyCraftPage = location.pathname === '/company-craft';
     const isOnVenturesPageLocal = location.pathname === '/ventures';
 
     // Only run on home page (empty state)
-    if (selectedItem || (tradeableResults.length > 0 || untradeableResults.length > 0) || isSearching || isOnHistoryPage || isOnCraftingInspirationPage || isOnMSQPriceCheckerPage || isOnWorkshopPage || isOnVenturesPageLocal) {
+    if (selectedItem || (tradeableResults.length > 0 || untradeableResults.length > 0) || isSearching || isOnHistoryPage || isOnCraftingInspirationPage || isOnMSQPriceCheckerPage || isOnCompanyCraftPage || isOnVenturesPageLocal) {
       if (imageIntervalRef.current) {
         clearTimeout(imageIntervalRef.current);
         imageIntervalRef.current = null;
@@ -973,9 +972,10 @@ function App() {
         const currentIsOnHistoryPage = location.pathname === '/history';
         const currentIsOnCraftingInspirationPage = location.pathname === '/crafting-inspiration';
         const currentIsOnMSQPriceCheckerPage = location.pathname === '/msq-price-checker';
+        const currentIsOnCompanyCraftPage = location.pathname === '/company-craft';
         const currentIsOnVenturesPage = location.pathname === '/ventures';
 
-        if (!isManualMode && !selectedItem && tradeableResults.length === 0 && untradeableResults.length === 0 && !isSearching && !currentIsOnHistoryPage && !currentIsOnCraftingInspirationPage && !currentIsOnMSQPriceCheckerPage && !isOnWorkshopPage && !currentIsOnVenturesPage && !isShattering) {
+        if (!isManualMode && !selectedItem && tradeableResults.length === 0 && untradeableResults.length === 0 && !isSearching && !currentIsOnHistoryPage && !currentIsOnCraftingInspirationPage && !currentIsOnMSQPriceCheckerPage && !currentIsOnCompanyCraftPage && !currentIsOnVenturesPage && !isShattering) {
           switchCountRef.current++;
           
           // Check if we should trigger shatter effect
@@ -1076,16 +1076,13 @@ function App() {
 
   // Update document title based on selected item (use meta.tw when item loaded from URL with no nameTW yet)
   useEffect(() => {
-    if (isOnWorkshopPage) {
-      const titles = { submarine: '潛水艇材料', airship: '飛空艇材料', wheel: '乙太轉輪' };
-      document.title = `${titles[workshopTab] || '部隊合建'}｜繁中XIV市場`;
-    } else if (selectedItem) {
+    if (selectedItem) {
       const itemName = selectedItem.nameTW || selectedItemMeta?.tw || selectedItem.name || '未知物品';
       document.title = `${itemName} - 繁中XIV市場 - FF14 Market`;
     } else {
       document.title = '繁中XIV市場｜FF14 Market 查價工具 - 貝爾的市場小屋';
     }
-  }, [isOnWorkshopPage, workshopTab, selectedItem, selectedItemMeta]);
+  }, [selectedItem, selectedItemMeta]);
 
   // Load data centers and worlds on mount
   useEffect(() => {
@@ -2515,19 +2512,23 @@ function App() {
 
     // Apply server selection from query parameters if present
     const serverParam = searchParams.get('server');
+    const worldParam = searchParams.get('world');
     const dcParam = searchParams.get('dc');
     
-    if (serverParam) {
-      const worldId = /^\d+$/.test(serverParam) ? Number(serverParam) : null;
-      const dc = datacenters.find(entry => entry.name === serverParam || entry.worlds?.includes(worldId));
-      if (dc && dc.worlds?.length) {
-        setSelectedServerOption(worldId ?? dc.name);
-        setSelectedWorld(previous => previous?.section === dc.name ? previous : {
-          region: dc.region || '',
-          section: dc.name,
-          world: worlds[worldId ?? dc.worlds[0]],
-          dcObj: dc,
-        });
+    if (serverParam && isServerDataLoaded) {
+      // If server param matches a datacenter, set it as server option
+      const dcExists = datacenters.some(dc => dc.name === serverParam);
+      if (dcExists || (worldParam && worlds[serverParam])) {
+        // Valid server/world from query params
+        setSelectedServerOption(serverParam);
+        
+        // Also set the world if provided
+        if (worldParam) {
+          const worldToSet = Object.values(worlds).find(w => w && w.name === worldParam);
+          if (worldToSet) {
+            setSelectedWorld(worldToSet);
+          }
+        }
       }
     }
 
@@ -2548,7 +2549,7 @@ function App() {
       return;
     }
 
-    if (isOnWorkshopPage || location.pathname === '/ventures') {
+    if (location.pathname === '/company-craft' || location.pathname === '/ventures') {
       lastProcessedURLRef.current = currentURLKey;
       isInitializingFromURLRef.current = false;
       return;
@@ -3003,7 +3004,7 @@ function App() {
         setError(null);
         setRateLimitMessage(null);
         // Don't navigate if we're on crafting-inspiration, msq-price-checker, advanced-search or history page
-        if (!skipNavigation && !currentItemId && location.pathname !== '/crafting-inspiration' && location.pathname !== '/msq-price-checker' && location.pathname !== '/advanced-search' && !isOnWorkshopPage && location.pathname !== '/ventures' && location.pathname !== '/history') {
+        if (!skipNavigation && !currentItemId && location.pathname !== '/crafting-inspiration' && location.pathname !== '/msq-price-checker' && location.pathname !== '/advanced-search' && location.pathname !== '/company-craft' && location.pathname !== '/ventures' && location.pathname !== '/history') {
           navigate('/');
         }
       }
@@ -4114,17 +4115,19 @@ function App() {
   const isOnCraftingInspirationPage = location.pathname === '/crafting-inspiration';
   const isOnMSQPriceCheckerPage = location.pathname === '/msq-price-checker';
   const isOnAdvancedSearchPage = location.pathname === '/advanced-search';
+  const isOnCompanyCraftPage = location.pathname === '/company-craft';
   const isOnVenturesPage = location.pathname === '/ventures';
 
   // Check if current route is valid
   const isValidRoute = () => {
     const pathname = location.pathname;
+    // Valid routes: /, /history, /crafting-inspiration, /msq-price-checker, /advanced-search, /company-craft, /ventures, /item/:id, /search
     if (pathname === '/' ||
         pathname === '/history' ||
         pathname === '/crafting-inspiration' ||
         pathname === '/msq-price-checker' ||
         pathname === '/advanced-search' ||
-        isOnWorkshopPage ||
+        pathname === '/company-craft' ||
         pathname === '/ventures' ||
         pathname === '/search') {
       return true;
@@ -4136,12 +4139,6 @@ function App() {
     }
     return false;
   };
-
-  if (isLegacySubmarineRoute) {
-    const next = new URLSearchParams(searchParams);
-    next.set('tab', 'submarine');
-    return <Navigate replace to={{ pathname: '/company-craft', search: next.toString() }} />;
-  }
 
   // Render 404 page if route is invalid
   if (!isValidRoute()) {
@@ -4186,8 +4183,8 @@ function App() {
     );
   }
 
-  // 部隊合建物品一覽和潛水艇材料共用外框。
-  if (isOnWorkshopPage) {
+  // 部隊合建物品一覽
+  if (isOnCompanyCraftPage) {
     return (
       <Suspense fallback={
         <div className="app-shell min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 via-purple-950/30 to-slate-950 text-white flex items-center justify-center">
@@ -4195,15 +4192,16 @@ function App() {
         </div>
       }>
         <CompanyCraftItemsPage
-          excludeCrystals={excludeCrystals}
-          onExcludeCrystalsChange={handleExcludeCrystalsChange}
           addToast={addToast}
           removeToast={removeToast}
           toasts={toasts}
+          datacenters={datacenters}
           worlds={worlds}
           selectedWorld={selectedWorld}
+          onWorldChange={setSelectedWorld}
           selectedServerOption={selectedServerOption}
           onServerOptionChange={handleServerOptionChange}
+          serverOptions={selectedWorld && selectedWorld.dcObj ? [selectedWorld.section, ...selectedWorld.dcObj.worlds] : []}
           isServerDataLoaded={isServerDataLoaded}
           onItemSelect={handleItemSelect}
           onSearch={handleSearch}
@@ -4728,10 +4726,10 @@ function App() {
                                   type="button"
                                   onClick={() => {
                                     setSearchText('');
-                                    navigate(`/company-craft?project=${selectedItem.id}`);
+                                    navigate('/company-craft');
                                   }}
                                   className="inline-flex items-center px-1.5 py-0.5 rounded-md border text-[10px] mid:text-xs font-semibold whitespace-nowrap bg-violet-900/20 border-violet-400/40 text-violet-200 hover:bg-violet-800/35 hover:border-violet-300/50 transition-colors cursor-pointer"
-                                  title="查看此物品的合建材料清單"
+                                  title="查看所有部隊合建物品"
                                 >
                                   部隊合建
                                 </button>
@@ -6073,6 +6071,8 @@ function App() {
                   </a>
                 </div>
               </div>
+              {/* Version Footer */}
+              <VersionFooter />
             </div>
           )}
         </div>

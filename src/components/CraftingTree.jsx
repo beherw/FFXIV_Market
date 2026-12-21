@@ -1,8 +1,6 @@
 // Crafting Tree component - displays a vertical crafting price tree
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import ItemImage from './ItemImage';
-import TreeCrystalToggle from './TreeCrystalToggle';
-import TreeObtainMethodsDialog, { TreeObtainMethodsButton } from './TreeObtainMethodsDialog';
 import { getItemById } from '../services/itemDatabase';
 import { getInternalUrl } from '../utils/internalUrl.js';
 import { getAggregatedMarketData } from '../services/universalis';
@@ -15,6 +13,7 @@ import { convertSimplifiedToTraditional, loadChineseConverter } from '../utils/c
 // TTL 5 min so data refreshes on page load; same-session expand/collapse reuses cache
 const TREE_DATA_CACHE_TTL_MS = 5 * 60 * 1000;
 const treeDataCache = new Map(); // key -> { itemNames, itemPrices, queriedItemIds (array), expires }
+const LazyObtainMethods = lazy(() => import('./ObtainMethods.jsx'));
 
 function getTreeDataCacheKey(itemIds, selectedServerOption) {
   const sorted = [...itemIds].sort((a, b) => a - b).join(',');
@@ -176,6 +175,40 @@ function PriceModeSegment({ value, onChange }) {
         );
       })}
     </div>
+  );
+}
+
+function ObtainMethodIcon({ className = '' }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M12 12.2a2.7 2.7 0 100-5.4 2.7 2.7 0 000 5.4z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 21s6-5.4 6-10.2A6 6 0 006 10.8C6 15.6 12 21 12 21z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M3.5 20.2c2.1-1.8 4.7-2.7 8-2.7m4 .3c1.9.4 3.5 1.2 5 2.4"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -388,7 +421,18 @@ function ItemCard({
       }}
       title={`查看 ${itemName}`}
     >
-      <TreeObtainMethodsButton itemId={node.itemId} itemName={itemName} onOpen={onOpenObtainMethods} />
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenObtainMethods?.(node.itemId);
+        }}
+        className="absolute top-1 right-1 p-0.5 rounded transition-all duration-200 flex-shrink-0 text-gray-500 hover:text-ffxiv-gold hover:bg-purple-800/40"
+        title={`查看 ${itemName} 的取得方式`}
+        aria-label={`查看 ${itemName} 的取得方式`}
+      >
+        <ObtainMethodIcon className="w-3 h-3" />
+      </button>
 
       {/* Item Image */}
       <div className="relative">
@@ -1493,7 +1537,6 @@ export default function CraftingTree({
   onExcludeCrystalsChange,
   onMultiItemClick,
   currentItemId,
-  fixedRootQuantity,
 }) {
   const [itemNames, setItemNames] = useState({});
   const [itemPrices, setItemPrices] = useState({});
@@ -1511,11 +1554,12 @@ export default function CraftingTree({
   const [priceModeOptions, setPriceModeOptions] = useState(DEFAULT_PRICE_MODE_OPTIONS);
   const [hqOverrides, setHqOverrides] = useState({});
   const [hqOverridesDraft, setHqOverridesDraft] = useState({});
+  const [isObtainModalOpen, setIsObtainModalOpen] = useState(false);
   const [obtainModalItemId, setObtainModalItemId] = useState(null);
+  const [isObtainModalLoading, setIsObtainModalLoading] = useState(false);
   const [exportStatus, setExportStatus] = useState(null);
   // Root item quantity (default from recipe yields, e.g. 3, or amount 1)
-  const [editableQuantity, setRootQuantity] = useState(1);
-  const rootQuantity = fixedRootQuantity ?? editableQuantity;
+  const [rootQuantity, setRootQuantity] = useState(1);
 
   // Sync root quantity default when tree changes (yields = 3 → default 3, etc.)
   useEffect(() => {
@@ -1708,8 +1752,23 @@ export default function CraftingTree({
   }, [tree?.itemId]);
 
   useEffect(() => {
+    setIsObtainModalOpen(false);
     setObtainModalItemId(null);
+    setIsObtainModalLoading(false);
   }, [tree?.itemId]);
+
+  useEffect(() => {
+    if (!isObtainModalOpen) return;
+
+    const handleEscKey = (event) => {
+      if (event.key === 'Escape') {
+        setIsObtainModalOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleEscKey);
+    return () => window.removeEventListener('keydown', handleEscKey);
+  }, [isObtainModalOpen]);
 
   // Handle item click: left-click selects in current page, middle-click opens a new tab
   const handleItemClick = useCallback((itemOrId, options = {}) => {
@@ -1755,6 +1814,7 @@ export default function CraftingTree({
   const handleOpenObtainMethods = useCallback((itemId) => {
     if (!itemId) return;
     setObtainModalItemId(itemId);
+    setIsObtainModalOpen(true);
   }, []);
 
   // Check if horizontal scroll is needed
@@ -1912,8 +1972,8 @@ export default function CraftingTree({
   return (
     <div className="relative bg-gradient-to-br from-slate-800/60 via-purple-900/20 to-slate-800/60 rounded-lg border border-purple-500/20 p-4">
       {/* Header */}
-      <div className="relative mb-4 flex flex-wrap items-center justify-between gap-3 sm:static">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-3">
           <h3 className="text-base sm:text-lg font-semibold text-ffxiv-gold flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
@@ -1953,11 +2013,94 @@ export default function CraftingTree({
             )}
             <span>{exportStatus || '匯出材料'}</span>
           </button>
+          {/* Crystal toggle switch */}
           {onExcludeCrystalsChange && (
-            <TreeCrystalToggle excludeCrystals={excludeCrystals} onExcludeCrystalsChange={onExcludeCrystalsChange} />
+            <div 
+              className={`relative flex items-center gap-2 px-2 py-1 rounded-md bg-slate-800/60 border border-slate-600/40 text-xs group overflow-hidden ${
+                !excludeCrystals ? '' : ''
+              }`}
+              onClick={(e) => e.stopPropagation()}
+              style={!excludeCrystals ? {
+                boxShadow: '0 0 8px rgba(147, 51, 234, 0.3)'
+              } : {}}
+            >
+              {/* Subtle shimmer effect - only when enabled */}
+              {!excludeCrystals && (
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-purple-400/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-in-out pointer-events-none"></div>
+              )}
+              
+              {/* Crystal icon with effects */}
+              <div className="relative z-10 translate-y-0.5">
+                <svg 
+                  xmlns="http://www.w3.org/2000/svg" 
+                  className={`h-4 w-4 transition-all duration-200 crystal-icon-svg ${
+                    !excludeCrystals 
+                      ? 'text-purple-400 crystal-icon-active' 
+                      : 'text-indigo-500 crystal-icon-inactive'
+                  }`}
+                  fill="currentColor" 
+                  viewBox="0 0 24 24"
+                >
+                  {/* Faceted crystal gem */}
+                  <path d="M12 1l-5.5 7.5L12 16l5.5-7.5L12 1z" fill="currentColor"/>
+                  <path d="M12 1l-5.5 7.5L12 9l5.5-7.5L12 1z" fill="white" className="crystal-highlight"/>
+                  <path d="M6.5 8.5l5.5 7.5v-7.5H6.5zm11 0l-5.5 7.5v-7.5h5.5z" fill="currentColor" opacity="0.4"/>
+                </svg>
+                {/* Sparkle effect overlay - always visible */}
+                <div className="absolute inset-0 pointer-events-none">
+                  <svg 
+                    xmlns="http://www.w3.org/2000/svg" 
+                    className={`h-4 w-4 crystal-sparkle ${
+                      !excludeCrystals ? 'crystal-sparkle-active' : 'crystal-sparkle-inactive'
+                    }`}
+                    fill="none" 
+                    viewBox="0 0 24 24"
+                    stroke={!excludeCrystals ? "rgba(255,255,255,0.8)" : "rgba(99,102,241,0.6)"}
+                    strokeWidth="1"
+                  >
+                    <path d="M12 2l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" strokeLinecap="round"/>
+                  </svg>
+                </div>
+              </div>
+              
+              <span className="text-gray-400 cursor-help relative z-10">
+                水晶開關
+              </span>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onExcludeCrystalsChange(!excludeCrystals);
+                }}
+                className={`
+                  relative inline-flex h-5 w-9 items-center rounded-full transition-all duration-200 ease-in-out z-10
+                  ${!excludeCrystals 
+                    ? 'bg-ffxiv-gold/70 shadow-[0_0_6px_rgba(212,175,55,0.4)]' 
+                    : 'bg-purple-600/50'
+                  }
+                  focus:outline-none focus:ring-2 focus:ring-ffxiv-gold focus:ring-offset-2 focus:ring-offset-slate-800
+                `}
+                role="switch"
+                aria-checked={!excludeCrystals}
+                aria-label="水晶開關"
+              >
+                <span
+                  className={`
+                    inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200 ease-in-out
+                    ${!excludeCrystals ? 'translate-x-5' : 'translate-x-1'}
+                    ${!excludeCrystals ? 'shadow-[0_0_4px_rgba(255,255,255,0.5)]' : ''}
+                  `}
+                />
+              </button>
+              {/* Custom tooltip with high z-index */}
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-slate-900/95 text-white text-xs rounded shadow-lg border border-purple-500/50 whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-200 z-[9999]">
+                提供給大量製作的匠人更精確定位價格
+                {/* Tooltip arrow */}
+                <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-purple-500/50"></div>
+              </div>
+            </div>
           )}
 
-          <div className="sm:relative">
+          <div className="relative">
             <button
               type="button"
               onClick={() => {
@@ -1981,7 +2124,7 @@ export default function CraftingTree({
             </button>
 
             {isPriceOptionsOpen && (
-              <div className="absolute inset-x-0 top-[calc(100%+8px)] z-40 sm:inset-x-auto sm:left-0 sm:w-[min(88vw,360px)] rounded-xl border border-ffxiv-gold/30 bg-slate-900/95 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.45)] backdrop-blur-sm">
+              <div className="absolute left-0 top-[calc(100%+8px)] z-40 w-[min(88vw,360px)] rounded-xl border border-ffxiv-gold/30 bg-slate-900/95 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.45)] backdrop-blur-sm">
                 <div className="mb-3">
                   <h4 className="text-sm font-semibold text-ffxiv-gold">材料價格選項</h4>
                   <p className="mt-0.5 text-xs text-slate-400">分別設定直購成品與材料成本的計算價格。</p>
@@ -2031,7 +2174,7 @@ export default function CraftingTree({
             )}
           </div>
 
-          <div className="sm:relative">
+          <div className="relative">
             <button
               type="button"
               onClick={openHqOptionsDrawer}
@@ -2043,7 +2186,7 @@ export default function CraftingTree({
             </button>
 
             {isHqOptionsOpen && (
-              <div className="absolute inset-x-0 top-[calc(100%+8px)] z-40 sm:inset-x-auto sm:right-0 sm:w-[min(88vw,330px)] rounded-xl border border-cyan-500/30 bg-slate-900/95 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.45)] backdrop-blur-sm">
+              <div className="absolute left-0 top-[calc(100%+8px)] z-40 w-[min(88vw,330px)] rounded-xl border border-cyan-500/30 bg-slate-900/95 p-3 shadow-[0_16px_40px_rgba(0,0,0,0.45)] backdrop-blur-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm font-semibold text-cyan-200">HQ選項設定</h4>
@@ -2279,20 +2422,78 @@ export default function CraftingTree({
             parentOnGreenPath={true}
             isDcQuery={isDcQuery}
             rootQuantity={rootQuantity}
-            onRootQuantityChange={fixedRootQuantity == null ? setRootQuantity : undefined}
+            onRootQuantityChange={setRootQuantity}
             parentCraftScaleFactor={tree ? Math.ceil(rootQuantity / (tree.yields || 1)) : 1}
           />
         </div>
       </div>
 
-      {obtainModalItemId && (
-        <TreeObtainMethodsDialog
-          key={obtainModalItemId}
-          itemId={obtainModalItemId}
-          itemName={itemNames[obtainModalItemId]}
-          onClose={() => setObtainModalItemId(null)}
-          onItemClick={handleItemClick}
-        />
+      {isObtainModalOpen && obtainModalItemId && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setIsObtainModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-6xl max-h-[90vh] rounded-xl border border-indigo-600/30 bg-slate-900/95 shadow-[0_0_40px_rgba(0,0,0,0.55)] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-indigo-500/20 bg-slate-900/90">
+              <div className="flex items-center gap-3 min-w-0">
+                <ItemImage
+                  itemId={obtainModalItemId}
+                  alt={itemNames[obtainModalItemId] || `物品 ${obtainModalItemId}`}
+                  className="w-8 h-8 object-contain rounded border border-indigo-500/30"
+                />
+                <div className="min-w-0">
+                  <h4 className="text-sm sm:text-base font-semibold text-ffxiv-gold truncate">
+                    取得方式
+                  </h4>
+                  <p className="text-xs text-gray-400 truncate">
+                    {itemNames[obtainModalItemId] || `物品 ${obtainModalItemId}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {isObtainModalLoading && (
+                  <div className="flex items-center gap-2 text-xs text-gray-400">
+                    <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-indigo-400/30 border-t-indigo-400"></div>
+                    載入中...
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsObtainModalOpen(false)}
+                  className="p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-slate-800/70 transition-colors"
+                  aria-label="關閉取得方式視窗"
+                  title="關閉"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[calc(90vh-66px)] overflow-y-auto p-4 sm:p-5">
+              <Suspense fallback={
+                <div className="p-8 text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-2 border-indigo-400/30 border-t-indigo-400 mx-auto"></div>
+                  <p className="mt-3 text-sm text-gray-400">載入取得方式...</p>
+                </div>
+              }>
+                <LazyObtainMethods
+                  itemId={obtainModalItemId}
+                  onItemClick={(item, options) => {
+                    handleItemClick(item, options);
+                    setIsObtainModalOpen(false);
+                  }}
+                  onLoadingChange={setIsObtainModalLoading}
+                />
+              </Suspense>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Legend */}
