@@ -26,6 +26,7 @@ export default function ServerSelector({
           <button
             onClick={() => !disabled && onServerOptionChange(selectedWorld.section)}
             disabled={disabled}
+            aria-pressed={selectedServerOption === selectedWorld.section}
             className={`relative z-10 px-2 mid:px-3 detail:px-4 py-1 mid:py-1.5 detail:py-2 rounded-lg text-xs font-medium transition-all border whitespace-nowrap hover:!translate-y-0 ${
               disabled
                 ? 'bg-slate-700/30 border-slate-600/20 text-gray-600 cursor-not-allowed opacity-50'
@@ -49,6 +50,7 @@ export default function ServerSelector({
                 key={worldId}
                 onClick={() => !disabled && onServerOptionChange(worldId)}
                 disabled={disabled}
+                aria-pressed={isSelected}
                 className={`relative z-10 px-2 mid:px-3 detail:px-4 py-1 mid:py-1.5 detail:py-2 rounded-lg text-xs font-medium transition-all border whitespace-nowrap hover:!translate-y-0 ${
                   disabled
                     ? 'bg-slate-700/30 border-slate-600/20 text-gray-600 cursor-not-allowed opacity-50'

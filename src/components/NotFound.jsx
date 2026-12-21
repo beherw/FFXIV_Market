@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { APP_VERSION } from '../constants/version';
-import VersionFooter from './VersionFooter';
 
 function NotFound() {
   const navigate = useNavigate();
@@ -70,8 +69,6 @@ function NotFound() {
           立即返回首頁
         </button>
         
-        {/* Version Footer */}
-        <VersionFooter />
       </div>
     </div>
   );

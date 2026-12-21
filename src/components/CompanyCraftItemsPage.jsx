@@ -1,29 +1,51 @@
-// 部隊合建物品一覽 — 使用與主搜尋相同的 SearchResultsTable / ItemTable
-import { useState, useCallback, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+// 部隊合建的分類入口與成品製作規劃
+import { useState, useEffect, useMemo } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Toast from './Toast';
 import TopBar from './TopBar';
 import TaxRatesModal from './TaxRatesModal';
-import SearchResultsTable from './SearchResultsTable.jsx';
-import { getMarketableItemsByIds } from '../services/universalis';
-import { getSimplifiedChineseName } from '../services/itemDatabase';
 import { getAllCompanyCraftResultItemIds } from '../services/recipeDatabase';
 import { getTwItemsByIds } from '../services/gameData';
-import { generateItemUrl } from '../utils/urlSlug';
-import VersionFooter from './VersionFooter';
-import { fetchAggregatedPricesForItemTable } from '../utils/fetchAggregatedPricesForItemTable';
+import CompanyCraftPlanner from './CompanyCraftPlanner';
+import WorkshopCatalog from './WorkshopCatalog';
+import { COMPANY_CRAFT_VESSELS } from '../utils/companyCraftVessels';
+import { describeWorkshopProject } from '../utils/companyCraftCatalog';
+
+const VESSEL_PART_IDS = Object.fromEntries(Object.entries(COMPANY_CRAFT_VESSELS).map(
+  ([key, vessel]) => [key, new Set(vessel.tiers.flatMap(tier => tier.ids))],
+));
+
+const WORKSHOP_FILTERS = [
+  { id: 'housing', label: '房屋外觀', matches: item => item.nameTW.endsWith('外牆') },
+  { id: 'submarine', label: '潛水艇', matches: item => VESSEL_PART_IDS.submarine.has(item.id) },
+  { id: 'airship', label: '飛空艇', matches: item => VESSEL_PART_IDS.airship.has(item.id) },
+  { id: 'wheel', label: '乙太轉輪', matches: item => item.nameTW.includes('轉輪') },
+];
+function WorkshopTabs({ category }) {
+  return (
+    <nav className="workshop-tabs" aria-label="工房類別">
+      {WORKSHOP_FILTERS.map(filter => (
+        <Link
+          key={filter.id}
+          to={filter.id === 'housing' ? '/company-craft' : `/company-craft?tab=${filter.id}`}
+          className={category === filter.id ? 'is-active' : undefined}
+          aria-current={category === filter.id ? 'page' : undefined}
+        >{filter.label}</Link>
+      ))}
+    </nav>
+  );
+}
 
 export default function CompanyCraftItemsPage({
+  excludeCrystals,
+  onExcludeCrystalsChange,
   addToast,
   removeToast,
   toasts,
-  datacenters,
   worlds,
   selectedWorld,
-  onWorldChange,
   selectedServerOption,
   onServerOptionChange,
-  serverOptions,
   isServerDataLoaded,
   onItemSelect,
   onSearch,
@@ -40,151 +62,47 @@ export default function CompanyCraftItemsPage({
   onTaxServerOptionChange,
 }) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const projectId = Number(searchParams.get('project'));
+  const requestedCategory = WORKSHOP_FILTERS.find(filter => filter.id === searchParams.get('tab'));
+  const showPlanner = !projectId && ['submarine', 'airship'].includes(requestedCategory?.id);
+  const [items, setItems] = useState(null);
   const [listError, setListError] = useState(null);
-  const [isLoadingList, setIsLoadingList] = useState(true);
-  const [searchResults, setSearchResults] = useState([]);
-  const [tradeableResults, setTradeableResults] = useState([]);
-  const [untradeableResults, setUntradeableResults] = useState([]);
-  const [showUntradeable, setShowUntradeable] = useState(false);
-  const [allResultIds, setAllResultIds] = useState([]);
-  const [itemVelocities, setItemVelocities] = useState({});
-  const [itemAveragePrices, setItemAveragePrices] = useState({});
-  const [itemMinListings, setItemMinListings] = useState({});
-  const [itemRecentPurchases, setItemRecentPurchases] = useState({});
-  const [itemTradability, setItemTradability] = useState({});
-  const [isLoadingVelocities, setIsLoadingVelocities] = useState(false);
-  const [marketableItems, setMarketableItems] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const project = items?.find(item => item.id === projectId);
+  const category = requestedCategory ??
+    (project && WORKSHOP_FILTERS.find(filter => filter.matches(project))) ??
+    WORKSHOP_FILTERS[0];
+  const categoryItems = useMemo(() => (items ?? []).filter(category.matches), [category, items]);
+  const projectInfo = useMemo(() => describeWorkshopProject(project, categoryItems, category.id), [project, categoryItems, category.id]);
 
-  const tradeableIdsSorted = useMemo(
-    () => tradeableResults.map((i) => i.id).sort((a, b) => a - b),
-    [tradeableResults]
-  );
-  const tradeableIdsKey = tradeableIdsSorted.join(',');
-
-  const runPriceFetch = useCallback(
-    async (idsToQuery, finalIds) => {
-      if (!idsToQuery.length || !selectedWorld || !selectedServerOption) {
-        setItemVelocities({});
-        setItemAveragePrices({});
-        setItemMinListings({});
-        setItemRecentPurchases({});
-        setItemTradability({});
-        setIsLoadingVelocities(false);
-        return;
-      }
-      setIsLoadingVelocities(true);
-      try {
-        const next = await fetchAggregatedPricesForItemTable({
-          selectedWorld,
-          selectedServerOption,
-          itemIdsToQuery: idsToQuery,
-          finalItemIds: finalIds,
-          addToast,
-          // Fill rows in as each batch arrives instead of waiting for the whole list
-          onProgress: (partial) => {
-            setItemVelocities(partial.itemVelocities);
-            setItemAveragePrices(partial.itemAveragePrices);
-            setItemMinListings(partial.itemMinListings);
-            setItemRecentPurchases(partial.itemRecentPurchases);
-          },
-        });
-        setItemVelocities(next.itemVelocities);
-        setItemAveragePrices(next.itemAveragePrices);
-        setItemMinListings(next.itemMinListings);
-        setItemRecentPurchases(next.itemRecentPurchases);
-        setItemTradability(next.itemTradability);
-      } catch (e) {
-        console.error('[CompanyCraftItemsPage] price fetch', e);
-        addToast('市場資料載入失敗', 'error');
-      } finally {
-        setIsLoadingVelocities(false);
-      }
-    },
-    [selectedWorld, selectedServerOption, addToast]
-  );
+  function selectProject(item, { preserveCount = false } = {}) {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('project', String(item.id));
+      if (!preserveCount) next.delete('count');
+      return next;
+    });
+  }
 
   useEffect(() => {
-    let cancelled = false;
+    if (showPlanner || items) return undefined;
+    const controller = new AbortController();
     (async () => {
-      setIsLoadingList(true);
-      setListError(null);
       try {
         const ids = await getAllCompanyCraftResultItemIds();
-        if (cancelled) return;
-        if (!ids.length) {
-          setAllResultIds([]);
-          setTradeableResults([]);
-          setUntradeableResults([]);
-          setSearchResults([]);
-          setMarketableItems(new Set());
-          setListError('目前配方資料中沒有部隊合建物品（請確認已執行 build-recipe 並含 CSV 合併）');
-          return;
-        }
-        const [marketableSet, tw] = await Promise.all([
-          getMarketableItemsByIds(ids),
-          getTwItemsByIds(ids),
-        ]);
-        const items = ids.map((id) => {
-          const row = tw[id];
-          const name = row?.tw?.replace(/^["']|["']$/g, '').trim() || `Item ${id}`;
-          return {
-            id,
-            name,
-            nameTW: name,
-            searchLanguageName: null,
-            description: '',
-            itemLevel: '',
-            shopPrice: '',
-            inShop: false,
-          };
-        });
-        const tradeable = items.filter((i) => marketableSet.has(i.id));
-        const untradeable = items.filter((i) => !marketableSet.has(i.id));
-        setAllResultIds(ids);
-        setMarketableItems(marketableSet);
-        setTradeableResults(tradeable);
-        setUntradeableResults(untradeable);
-        setShowUntradeable(false);
-        setSearchResults(tradeable.length > 0 ? tradeable : untradeable);
-      } catch (e) {
-        console.error('[CompanyCraftItemsPage] list load', e);
-        if (!cancelled) {
-          setListError('無法載入部隊合建清單');
-          addToast('無法載入部隊合建清單', 'error');
-        }
-      } finally {
-        if (!cancelled) setIsLoadingList(false);
+        if (controller.signal.aborted) return;
+        const names = await getTwItemsByIds(ids, controller.signal, { includeEquipLevel: false });
+        if (controller.signal.aborted) return;
+        setItems(ids.map(id => ({ id, nameTW: names[id]?.tw?.trim() || `物品 ${id}` })));
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error('Failed to load company craft items', error);
+        setListError('無法載入部隊合建物品。');
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [addToast]);
-
-  useEffect(() => {
-    if (isLoadingList || !allResultIds.length) return;
-    if (!selectedWorld || !selectedServerOption) return;
-    runPriceFetch(tradeableIdsSorted, allResultIds);
-  }, [
-    isLoadingList,
-    allResultIds,
-    tradeableIdsKey,
-    selectedWorld,
-    selectedServerOption,
-    runPriceFetch,
-    tradeableIdsSorted,
-  ]);
-
-  useEffect(() => {
-    const itemsToDisplay = showUntradeable
-      ? untradeableResults
-      : tradeableResults.length > 0
-        ? tradeableResults
-        : untradeableResults;
-    if (tradeableResults.length > 0 || untradeableResults.length > 0) {
-      setSearchResults(itemsToDisplay);
-    }
-  }, [showUntradeable, tradeableResults, untradeableResults]);
+    return () => controller.abort();
+  }, [showPlanner, items, loadAttempt]);
 
   return (
     <div className="app-shell min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 via-purple-950/30 to-slate-950 text-white">
@@ -227,79 +145,55 @@ export default function CompanyCraftItemsPage({
         ))}
       </div>
 
-      <div className="pb-8" style={{ paddingTop: 'var(--topbar-content-offset, 96px)' }}>
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="mb-6">
-            <h1 className="text-3xl sm:text-4xl font-bold text-ffxiv-gold mb-2">部隊合建物品</h1>
-            <p className="text-gray-400 text-sm sm:text-base">
-              以下為資料庫中標記為部隊工坊產物的物品，可使用與搜尋結果相同的表格檢視市場價格。
-            </p>
-          </div>
-
-          {listError && (
-            <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-900/20 px-4 py-3 text-amber-200 text-sm">
-              {listError}
-            </div>
-          )}
-
-          {isLoadingList && (
-            <div className="flex justify-center items-center min-h-[240px]">
-              <div className="animate-spin rounded-full h-12 w-12 border-4 border-slate-700 border-t-ffxiv-gold" />
-            </div>
-          )}
-
-          {!isLoadingList && searchResults.length > 0 && (
-            <SearchResultsTable
-              items={searchResults}
-              selectedWorld={selectedWorld}
-              selectedServerOption={selectedServerOption}
-              onWorldChange={onWorldChange}
-              onServerOptionChange={onServerOptionChange}
-              datacenters={datacenters}
-              worlds={worlds}
-              serverOptions={serverOptions}
-              isServerSelectorDisabled={isLoadingVelocities}
-              marketableItems={marketableItems}
-              itemVelocities={itemVelocities}
-              itemAveragePrices={itemAveragePrices}
-              itemMinListings={itemMinListings}
-              itemRecentPurchases={itemRecentPurchases}
-              itemTradability={itemTradability}
-              isLoadingVelocities={isLoadingVelocities}
-              showLoadingIndicator={isLoadingVelocities}
-              averagePriceHeader={selectedServerOption === selectedWorld?.section ? '全服平均價格' : '平均價格'}
-              getSimplifiedChineseName={getSimplifiedChineseName}
-              addToast={addToast}
-              title="部隊合建物品"
-              titleSuffix={allResultIds.length ? `，資料庫共 ${allResultIds.length} 個` : null}
-              untradeableCount={untradeableResults.length}
-              tradeableCount={tradeableResults.length}
-              onToggleUntradeable={(newValue) => setShowUntradeable(newValue)}
-              isShowUntradeable={showUntradeable}
-              onSelect={(item) => {
-                if (onItemSelect) {
-                  const params = new URLSearchParams();
-                  if (selectedServerOption) {
-                    params.set('server', selectedServerOption);
-                  }
-                  const queryString = params.toString();
-                  const itemUrlPath = generateItemUrl(item.id, item.nameTW || item.name || 'item');
-                  const itemUrl = `${itemUrlPath}${queryString ? `?${queryString}` : ''}`;
-                  onItemSelect(item);
-                  requestAnimationFrame(() => {
-                    requestAnimationFrame(() => {
-                      navigate(itemUrl, { replace: true });
-                    });
-                  });
-                }
-              }}
-              openInNewTab={false}
-            />
-          )}
+      <main className="workshop-page mx-auto max-w-7xl px-3 pb-8 sm:px-5" style={{ paddingTop: 'var(--topbar-content-offset, 96px)' }}>
+        <div className="workshop-header rounded-lg border border-slate-700/50 bg-slate-800/50">
+          <h1 className="px-3 pt-3 text-lg font-bold text-ffxiv-gold sm:px-4 sm:text-xl">部隊合建</h1>
+          <WorkshopTabs category={category.id} />
         </div>
+        {showPlanner || project ? (
+          <CompanyCraftPlanner
+            key={project?.id || category.id}
+            workshopProject={project}
+            workshopProjectInfo={projectInfo}
+            onWorkshopProjectChange={selectProject}
+            workshopBackQuery={searchParams.toString()}
+            workshopCategory={category.id}
+            excludeCrystals={excludeCrystals}
+            onExcludeCrystalsChange={onExcludeCrystalsChange}
+            addToast={addToast}
+            selectedWorld={selectedWorld}
+            selectedServerOption={selectedServerOption}
+            worlds={worlds}
+            onServerOptionChange={onServerOptionChange}
+          />
+        ) : listError ? (
+          <div className="submarine-panel submarine-empty" role="alert">
+            {listError}
+            <button className="submarine-action" type="button" onClick={() => { setListError(null); setLoadAttempt(value => value + 1); }}>重試</button>
+          </div>
+        ) : !items ? (
+          <p className="submarine-panel submarine-empty" role="status">載入部隊合建物品中…</p>
+        ) : (
+          <>
+            {projectId > 0 && <p className="submarine-panel submarine-empty" role="status">找不到此合建成品。</p>}
+            {(category.id === 'airship' || category.id === 'submarine') ? (
+              <Link className="submarine-action" to={`/company-craft?tab=${category.id}`}>返回{category.label}配置</Link>
+            ) : (
+              <WorkshopCatalog
+                key={category.id}
+                category={category.id}
+                items={categoryItems}
+                selectedWorld={selectedWorld}
+                selectedServerOption={selectedServerOption}
+                worlds={worlds}
+                onServerOptionChange={onServerOptionChange}
+                onSelect={selectProject}
+              />
+            )}
+          </>
+        )}
 
-        <VersionFooter />
-      </div>
+      </main>
 
       <TaxRatesModal
         isOpen={isTaxRatesModalOpen}

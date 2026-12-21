@@ -5,6 +5,18 @@
 
 import { fetchAggregated } from '../services/universalis';
 
+function quoteDetails(item, isDCQuery) {
+  const scoped = (quote) => isDCQuery ? quote?.dc ?? quote?.world : quote?.world;
+  const qualities = [item.nq, item.hq];
+  const listing = qualities.map(data => scoped(data?.minListing))
+    .filter(quote => Number.isFinite(quote?.price))
+    .sort((a, b) => a.price - b.price)[0];
+  const sale = qualities.map(data => scoped(data?.recentPurchase))
+    .filter(quote => Number.isFinite(quote?.price) && Number.isFinite(quote?.timestamp))
+    .sort((a, b) => b.timestamp - a.timestamp)[0];
+  return { listingWorldId: listing?.worldId, latestSale: sale };
+}
+
 /**
  * @param {object} params
  * @param {{ section: string, dcObj?: { worlds?: unknown[] } }} params.selectedWorld
@@ -12,8 +24,10 @@ import { fetchAggregated } from '../services/universalis';
  * @param {number[]} params.itemIdsToQuery - tradeable IDs to request
  * @param {number[]} params.finalItemIds - all item IDs to mark tradability for
  * @param {(msg: string, type?: string) => void} [params.addToast]
+ * @param {boolean} [params.includeQuoteDetails]
+ * @param {AbortSignal} [params.signal]
  * @param {(partial: object) => void} [params.onProgress] - called with the results so far after each batch
- * @returns {Promise<{ itemVelocities: Object, itemAveragePrices: Object, itemMinListings: Object, itemRecentPurchases: Object, itemTradability: Object }>}
+ * @returns {Promise<{ itemVelocities: Object, itemAveragePrices: Object, itemMinListings: Object, itemRecentPurchases: Object, itemTradability: Object, failedItemIds: number[], itemQuoteDetails: Object }>}
  */
 export async function fetchAggregatedPricesForItemTable({
   selectedWorld,
@@ -22,6 +36,8 @@ export async function fetchAggregatedPricesForItemTable({
   finalItemIds,
   addToast,
   onProgress,
+  signal,
+  includeQuoteDetails = false,
 }) {
   const empty = {
     itemVelocities: {},
@@ -29,6 +45,8 @@ export async function fetchAggregatedPricesForItemTable({
     itemMinListings: {},
     itemRecentPurchases: {},
     itemTradability: {},
+    failedItemIds: [],
+    itemQuoteDetails: {},
   };
 
   if (!selectedWorld || !selectedServerOption) {
@@ -48,6 +66,8 @@ export async function fetchAggregatedPricesForItemTable({
   const allMinListings = {};
   const allRecentPurchases = {};
   const allTradability = {};
+  const failedItemIds = [];
+  const itemQuoteDetails = {};
 
   const batches = [];
   if (itemIdsToQuery.length > 0) batches.push(itemIdsToQuery.slice(0, FIRST_BATCH_SIZE));
@@ -64,10 +84,11 @@ export async function fetchAggregatedPricesForItemTable({
 
   const processBatch = async (batch) => {
     try {
-      const data = await fetchAggregated(queryTarget, batch);
+      const data = await fetchAggregated(queryTarget, batch, { signal });
       if (data && data.results) {
         data.results.forEach((item) => {
           const itemId = item.itemId;
+          if (includeQuoteDetails) itemQuoteDetails[itemId] = quoteDetails(item, isDCQuery);
 
           const getValue = (nqData, hqData, field) => {
             const nqWorld = nqData?.world?.[field];
@@ -217,6 +238,8 @@ export async function fetchAggregatedPricesForItemTable({
         }
       });
     } catch (error) {
+      if (signal?.aborted) return;
+      failedItemIds.push(...batch);
       console.error('Error fetching market data:', error);
       batch.forEach((itemId) => {
         if (!Object.prototype.hasOwnProperty.call(allTradability, itemId)) {
@@ -232,9 +255,9 @@ export async function fetchAggregatedPricesForItemTable({
   let nextBatch = 0;
   await Promise.all(
     Array.from({ length: Math.min(CONCURRENCY, batches.length) }, async () => {
-      while (nextBatch < batches.length) {
+      while (nextBatch < batches.length && !signal?.aborted) {
         await processBatch(batches[nextBatch++]);
-        if (onProgress) onProgress(snapshot());
+        if (!signal?.aborted && onProgress) onProgress(snapshot());
       }
     })
   );
@@ -251,5 +274,7 @@ export async function fetchAggregatedPricesForItemTable({
     itemMinListings: allMinListings,
     itemRecentPurchases: allRecentPurchases,
     itemTradability: allTradability,
+    failedItemIds,
+    itemQuoteDetails,
   };
 }
