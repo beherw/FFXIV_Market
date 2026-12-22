@@ -1,6 +1,8 @@
 // Multi-item combined tree component - Modal version
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import ItemImage from './ItemImage';
+import CopyItemNameButton from './CopyItemNameButton';
+import TreeObtainMethodsDialog, { TreeObtainMethodsButton } from './TreeObtainMethodsDialog';
 import { getItemById } from '../services/itemDatabase';
 import { getInternalUrl } from '../utils/internalUrl.js';
 import { getAggregatedMarketData } from '../services/universalis';
@@ -17,47 +19,6 @@ function formatPrice(value) {
 }
 
 /**
- * Copy button component
- */
-function CopyButton({ text, onCopy }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async (e) => {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      if (onCopy) onCopy();
-      setTimeout(() => setCopied(false), 1500);
-    } catch (err) {
-      console.error('Failed to copy:', err);
-    }
-  };
-
-  return (
-    <button
-      onClick={handleCopy}
-      className={`p-0.5 rounded transition-all duration-200 flex-shrink-0 ${
-        copied 
-          ? 'text-green-400' 
-          : 'text-gray-500 hover:text-ffxiv-gold hover:bg-purple-800/40'
-      }`}
-      title={copied ? '已複製' : '複製名稱'}
-    >
-      {copied ? (
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-        </svg>
-      ) : (
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-        </svg>
-      )}
-    </button>
-  );
-}
-
-/**
  * Single item card component
  */
 function ItemCard({
@@ -65,6 +26,7 @@ function ItemCard({
   itemName,
   priceInfo,
   onItemClick,
+  onOpenObtainMethods,
   isHighlighted = false,
   highlightMethod = null,
   isDcQuery = false,
@@ -91,7 +53,7 @@ function ItemCard({
 
   return (
     <div
-      className={`flex flex-col items-center p-2 rounded-lg cursor-pointer transition-all duration-200 ${
+      className={`relative flex flex-col items-center p-2 rounded-lg cursor-pointer transition-all duration-200 ${
         isParent
           ? 'bg-gradient-to-br from-ffxiv-gold/20 to-yellow-500/10 border-2 border-ffxiv-gold/50 hover:border-ffxiv-gold min-w-[120px]'
           : isHighlighted
@@ -101,8 +63,15 @@ function ItemCard({
             : 'bg-slate-800/60 border border-purple-500/30 hover:border-purple-400/60 hover:bg-slate-700/60 min-w-[100px]'
       }`}
       onClick={() => onItemClick(node.itemId)}
+      onMouseDown={event => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onItemClick(node.itemId, { openInNewTab: true });
+      }}
       title={`查看 ${itemName}`}
     >
+      <TreeObtainMethodsButton itemId={node.itemId} itemName={itemName} onOpen={onOpenObtainMethods} />
       {/* Item Image */}
       <div className="relative">
         <ItemImage
@@ -123,7 +92,7 @@ function ItemCard({
         <p className={`text-xs truncate flex-1 ${isParent ? 'font-semibold text-ffxiv-gold' : 'text-gray-300'}`} title={itemName}>
           {itemName}
         </p>
-        <CopyButton text={itemName} />
+        <CopyItemNameButton text={itemName} />
       </div>
 
       {/* Quantity controls for parent items */}
@@ -296,7 +265,7 @@ function mergeTrees(itemList, quantities = {}) {
     if (!item.tree || !item.tree.children || item.tree.children.length === 0) return;
 
     const itemId = item.itemId || item.id;
-    const qty = quantities[itemId] || (item.tree.yields || 1);
+    const qty = quantities[itemId] || item.quantity || (item.tree.yields || 1);
     const yields = item.tree.yields || 1;
     const parentScale = Math.ceil(qty / yields);
 
@@ -310,7 +279,7 @@ function mergeTrees(itemList, quantities = {}) {
 
   const parentNodes = itemList.map(item => {
     const itemId = item.itemId || item.id;
-    const qty = quantities[itemId] || (item.tree?.yields || 1);
+    const qty = quantities[itemId] || item.quantity || (item.tree?.yields || 1);
     return {
       itemId: itemId,
       amount: qty,
@@ -730,6 +699,7 @@ function CombinedTreeNode({
   itemPrices,
   queriedItemIds,
   onItemClick,
+  onOpenObtainMethods,
   isDcQuery = false,
   rootQuantities = {},
   onQuantityChange,
@@ -815,6 +785,7 @@ function CombinedTreeNode({
               itemName={itemName}
               priceInfo={priceInfo}
               onItemClick={onItemClick}
+              onOpenObtainMethods={onOpenObtainMethods}
               isHighlighted={false}
               isDcQuery={isDcQuery}
               isParent={true}
@@ -875,6 +846,7 @@ function CombinedTreeNode({
                     itemPrices={itemPrices}
                     queriedItemIds={queriedItemIds}
                     onItemClick={onItemClick}
+                    onOpenObtainMethods={onOpenObtainMethods}
                     optimalPathMap={childOptimalPathMap}
                     isCraftingCheaper={useCraftingRoute}
                     isDcQuery={isDcQuery}
@@ -898,6 +870,7 @@ function TreeNodeVertical({
   itemPrices,
   queriedItemIds,
   onItemClick,
+  onOpenObtainMethods,
   optimalPathMap = null,
   isCraftingCheaper = false,
   isDcQuery = false,
@@ -1008,6 +981,7 @@ function TreeNodeVertical({
         itemName={itemName}
         priceInfo={priceInfo}
         onItemClick={onItemClick}
+        onOpenObtainMethods={onOpenObtainMethods}
         isHighlighted={isOnOptimalPath}
         highlightMethod={optimalMethod}
         isDcQuery={isDcQuery}
@@ -1089,6 +1063,7 @@ function TreeNodeVertical({
                     itemPrices={itemPrices}
                     queriedItemIds={queriedItemIds}
                     onItemClick={onItemClick}
+                    onOpenObtainMethods={onOpenObtainMethods}
                     optimalPathMap={optimalPathMap}
                     isCraftingCheaper={isCraftingCheaper && shouldHighlightChildren}
                     isDcQuery={isDcQuery}
@@ -1111,6 +1086,7 @@ export default function MultiItemCombinedTree({
   isOpen,
   onClose,
   standalone = false,
+  embedded = false,
   itemList,
   selectedServerOption,
   selectedWorld,
@@ -1134,6 +1110,7 @@ export default function MultiItemCombinedTree({
   const [dragStartScrollLeft, setDragStartScrollLeft] = useState(0);
   const [rootQuantities, setRootQuantities] = useState({});
   const [exportStatus, setExportStatus] = useState(null);
+  const [obtainItemId, setObtainItemId] = useState(null);
 
   useEffect(() => {
     if (!itemList || itemList.length === 0) return;
@@ -1141,7 +1118,7 @@ export default function MultiItemCombinedTree({
       const next = {};
       itemList.forEach(item => {
         const itemId = item.itemId || item.id;
-        next[itemId] = prev[itemId] || (item.tree?.yields || 1);
+        next[itemId] = item.quantity || prev[itemId] || (item.tree?.yields || 1);
       });
       return next;
     });
@@ -1257,6 +1234,7 @@ export default function MultiItemCombinedTree({
     setItemPrices({});
     setError(null);
 
+    let cancelled = false;
     const fetchPrices = async () => {
       try {
         const batches = [];
@@ -1272,6 +1250,7 @@ export default function MultiItemCombinedTree({
             worlds
           );
 
+          if (cancelled) return;
           setItemPrices(prev => ({ ...prev, ...batchResults }));
           setQueriedItemIds(prev => new Set([...prev, ...batch]));
 
@@ -1280,6 +1259,7 @@ export default function MultiItemCombinedTree({
           }
         }
       } catch (err) {
+        if (cancelled) return;
         console.error('Failed to fetch prices:', err);
         setQueriedItemIds(new Set(uniqueItemIds));
       }
@@ -1288,25 +1268,27 @@ export default function MultiItemCombinedTree({
     };
 
     fetchPrices();
+    return () => { cancelled = true; };
   }, [itemList, selectedServerOption, worlds]);
 
-  const handleItemClick = useCallback((itemId) => {
+  const handleItemClick = useCallback((itemOrId, options = {}) => {
+    const itemId = typeof itemOrId === 'object' ? itemOrId.id : itemOrId;
     const openInNewTab = () => {
-      const itemUrl = generateItemUrl(itemId, 'item');
-      const url = `${window.location.origin}${getInternalUrl(itemUrl)}`;
-      window.open(url, '_blank', 'noopener,noreferrer');
+      const itemUrl = generateItemUrl(itemId, itemNames[itemId] || 'item');
+      const search = selectedServerOption ? `?${new URLSearchParams({ server: String(selectedServerOption) })}` : '';
+      window.open(`${getInternalUrl(itemUrl)}${search}`, '_blank', 'noopener,noreferrer');
     };
-    if (onItemSelect) {
-      getItemById(itemId).then(item => {
-        // onItemSelect returns false when it couldn't show the item (e.g. main window closed)
-        if (!item || onItemSelect(item) === false) {
-          openInNewTab();
-        }
-      });
-    } else {
+
+    if (!onItemSelect || options.openInNewTab) {
       openInNewTab();
+      return;
     }
-  }, [onItemSelect]);
+    const select = item => {
+      if (!item || onItemSelect(item) === false) openInNewTab();
+    };
+    if (typeof itemOrId === 'object') select(itemOrId);
+    else getItemById(itemId).then(select).catch(openInNewTab);
+  }, [itemNames, onItemSelect, selectedServerOption]);
 
   // Check if horizontal scroll is needed
   useEffect(() => {
@@ -1409,17 +1391,18 @@ export default function MultiItemCombinedTree({
     }
   }, [isDragging, handleDragMove, handleMouseUp]);
 
-  if (!isOpen && !standalone) return null;
+  if (!isOpen && !standalone && !embedded) return null;
+  const inPage = standalone || embedded;
 
   return (
     <div 
-      className={standalone
+      className={embedded ? 'min-w-0' : standalone
         ? 'min-h-screen bg-slate-900 flex flex-col'
         : 'fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4'}
-      onClick={standalone ? undefined : handleBackdropClick}
+      onClick={inPage ? undefined : handleBackdropClick}
     >
       <div 
-        className={standalone
+        className={embedded ? 'w-full min-w-0 flex flex-col' : standalone
           ? 'bg-slate-800 w-full min-h-screen flex flex-col'
           : 'bg-slate-800 rounded-lg border border-purple-500/50 shadow-xl max-w-6xl w-full max-h-[90vh] overflow-y-auto flex flex-col'}
         onClick={(e) => e.stopPropagation()}
@@ -1433,7 +1416,7 @@ export default function MultiItemCombinedTree({
               </svg>
               多物品組合樹
             </h3>
-            {!standalone && selectedServerOption && (
+            {!inPage && selectedServerOption && (
               <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-purple-900/40 border border-purple-500/30 text-xs">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
@@ -1448,6 +1431,7 @@ export default function MultiItemCombinedTree({
             </div>
           )}
           <div className="ml-auto flex items-center gap-2 order-2 sm:order-3">
+            {isLoadingPrices && <span className="text-xs text-slate-400" role="status">查價中…</span>}
             <button
               type="button"
               onClick={handleExportMaterials}
@@ -1473,7 +1457,7 @@ export default function MultiItemCombinedTree({
               <span>{exportStatus || '匯出全部物品'}</span>
             </button>
           </div>
-          {!standalone && (
+          {!inPage && (
             <button
               onClick={onClose}
               className="text-gray-400 hover:text-white transition-colors"
@@ -1493,7 +1477,7 @@ export default function MultiItemCombinedTree({
             </div>
           )}
 
-          {isLoadingNames || isLoadingPrices ? (
+          {isLoadingNames ? (
             <div className="flex items-center justify-center py-8">
               <div className="flex flex-col items-center gap-2">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-ffxiv-gold"></div>
@@ -1518,9 +1502,10 @@ export default function MultiItemCombinedTree({
                   itemPrices={itemPrices}
                   queriedItemIds={queriedItemIds}
                   onItemClick={handleItemClick}
+                  onOpenObtainMethods={setObtainItemId}
                   isDcQuery={isDcQuery}
                   rootQuantities={rootQuantities}
-                  onQuantityChange={handleQuantityChange}
+                  onQuantityChange={embedded ? undefined : handleQuantityChange}
                 />
               </div>
             </div>
@@ -1530,6 +1515,16 @@ export default function MultiItemCombinedTree({
             </div>
           )}
         </div>
+
+        {obtainItemId && (
+          <TreeObtainMethodsDialog
+            key={obtainItemId}
+            itemId={obtainItemId}
+            itemName={itemNames[obtainItemId]}
+            onClose={() => setObtainItemId(null)}
+            onItemClick={handleItemClick}
+          />
+        )}
 
         {/* Legend */}
         <div className={`border-t border-purple-500/20 p-4 flex-shrink-0 ${standalone ? 'sticky bottom-0 bg-slate-800' : ''}`}>

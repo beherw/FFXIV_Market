@@ -9,7 +9,6 @@ import { getMarketableItemsByIds } from '../services/universalis';
 import { getSimplifiedChineseName } from '../services/itemDatabase';
 import { getTwItemsByIds } from '../services/gameData';
 import { generateItemUrl } from '../utils/urlSlug';
-import VersionFooter from './VersionFooter';
 import { fetchAggregatedPricesForItemTable } from '../utils/fetchAggregatedPricesForItemTable';
 import {
   loadVenturesData,
@@ -444,7 +443,6 @@ export default function VenturesPricePage({
           )}
         </div>
 
-        <VersionFooter />
       </div>
 
       <TaxRatesModal

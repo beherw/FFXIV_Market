@@ -18,7 +18,6 @@ import { getTwJobAbbr, getIlvlsByIds } from '../services/gameData';
 import { APP_VERSION } from '../constants/version';
 import { PAGINATION_CONFIG } from '../constants/pagination';
 import { generateItemUrl } from '../utils/urlSlug';
-import VersionFooter from './VersionFooter';
 
 export default function CraftingJobPriceChecker({ 
   addToast, 
@@ -1425,8 +1424,6 @@ export default function CraftingJobPriceChecker({
 
         </div>
         
-        {/* Version Footer */}
-        <VersionFooter />
       </div>
 
       {/* Tax Rates Modal */}
